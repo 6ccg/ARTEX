@@ -7,7 +7,7 @@ services:
         ipv6_address: fd30:254::3
 
   egress:
-    image: 6ccg/artex-egress:local
+    image: ghcr.io/6ccg/artex-egress:${ARTEX_TAG:-latest}
     build:
       context: .
       target: egress
@@ -34,7 +34,7 @@ services:
     restart: unless-stopped
 
   artex:
-    image: ${ARTEX_IMAGE:-6ccg/artex}:${ARTEX_TAG:-local}
+    image: ${ARTEX_IMAGE:-ghcr.io/6ccg/artex}:${ARTEX_TAG:-latest}
     build:
       target: artex
     depends_on:
