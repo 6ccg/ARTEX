@@ -110,6 +110,9 @@ func run() int {
 		devNoIsolation = flag.Bool(server.DevNoIsolationFlag, false, "DEVELOPMENT ONLY: on Linux as root, start even when the agent isolation self-test fails; agent processes and file tools may then read the server's keys, config and database credentials")
 	)
 	flag.Parse()
+	if handled, code := runProxyGateway(); handled {
+		return code
+	}
 
 	// hand the build version to the server package so GET /api/health can report it
 	// to the frontend top bar.

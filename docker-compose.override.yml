@@ -1,0 +1,86 @@
+services:
+  postgres:
+    networks:
+      default:
+      isolated:
+        ipv4_address: 172.30.254.3
+        ipv6_address: fd30:254::3
+
+  egress:
+    image: 6ccg/artex-egress:local
+    build:
+      context: .
+      target: egress
+    cap_add:
+      - NET_ADMIN
+    security_opt:
+      - systempaths=unconfined
+    devices:
+      - /dev/net/tun:/dev/net/tun
+    sysctls:
+      net.ipv4.ip_forward: "0"
+      net.ipv6.conf.all.forwarding: "0"
+    networks:
+      default:
+        gw_priority: 1
+      isolated:
+        ipv4_address: 172.30.254.2
+        ipv6_address: fd30:254::2
+    healthcheck:
+      test: ["CMD", "/usr/local/bin/artex", "-egress-healthcheck"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+    restart: unless-stopped
+
+  artex:
+    image: ${ARTEX_IMAGE:-6ccg/artex}:${ARTEX_TAG:-local}
+    build:
+      target: artex
+    depends_on:
+      egress:
+        condition: service_healthy
+    environment:
+      ARTEX_EGRESS_URL: http://172.30.254.2:8790
+      ARTEX_PG_HOST: 172.30.254.3
+    # Linux permissions are needed by the upstream executor on Windows Docker.
+    volumes: !override
+      - data:/app/data
+      - keys:/app/keys
+      - skills:/app/skills
+    cap_drop:
+      - ALL
+    cap_add:
+      - NET_ADMIN
+      - SETPCAP
+      - SETUID
+      - SETGID
+      - CHOWN
+      - DAC_OVERRIDE
+      - FOWNER
+      - FSETID
+      - KILL
+      - NET_RAW
+    sysctls:
+      net.ipv4.conf.all.route_localnet: "1"
+    dns:
+      - 172.30.255.2
+    networks:
+      isolated:
+        ipv4_address: 172.30.254.4
+        ipv6_address: fd30:254::4
+
+networks:
+  isolated:
+    driver_opts:
+      com.docker.network.bridge.enable_ip_masquerade: "false"
+    enable_ipv6: true
+    ipam:
+      config:
+        - subnet: 172.30.254.0/24
+        - subnet: fd30:254::/64
+
+volumes:
+  data:
+  keys:
+  skills:
