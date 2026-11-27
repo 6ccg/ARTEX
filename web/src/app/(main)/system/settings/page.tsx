@@ -16,6 +16,8 @@ import { api } from "@/lib/api";
 import { CHAT_SEND_MODE_OPTIONS, type ChatSendMode, setChatSendMode, useChatSendMode } from "@/lib/chat-send-mode";
 import type { Settings } from "@/lib/types";
 
+import { EgressIPSwitch, ProxyDescription, proxyPlaceholder } from "../../_components/egress-ip";
+
 import { NoiseProfileCard } from "./noise-profile-card";
 
 // Renders a translated string, turning <b>…</b> and <code>…</code> spans into elements, so a sentence with emphasis stays one key.
@@ -50,6 +52,7 @@ export default function SystemSettingsPage() {
   const [loaded, setLoaded] = React.useState(false);
   const [saving, setSaving] = React.useState(false);
   const [savingKey, setSavingKey] = React.useState(false);
+  const [mandatoryProxy, setMandatoryProxy] = React.useState(false);
   const [pyInterp, setPyInterp] = React.useState("");
   const [workers, setWorkers] = React.useState("3");
   const [savingWorkers, setSavingWorkers] = React.useState(false);
@@ -62,6 +65,7 @@ export default function SystemSettingsPage() {
   const sendMode = useChatSendMode();
 
   const apply = React.useCallback((s: Settings) => {
+    setMandatoryProxy(!!s.mandatory_proxy);
     setTrafficCapture(!!s.traffic_capture);
     setAgentTrafficBinding(!!s.agent_traffic_binding);
     setWebSearch(!!s.web_search_enabled);
@@ -259,7 +263,14 @@ export default function SystemSettingsPage() {
       .setSettings({ global_proxy: globalProxyInput.trim() })
       .then((s) => {
         apply(s);
-        toast.success(globalProxyInput.trim() ? t("Saved global proxy") : t("Cleared global proxy (direct connection)"));
+        window.dispatchEvent(new Event("artex-egress-settings"));
+        let message = t("Saved global proxy");
+        if (!globalProxyInput.trim()) {
+          message = mandatoryProxy
+            ? t("Proxy cleared; outbound traffic is blocked")
+            : t("Cleared global proxy (direct connection)");
+        }
+        toast.success(message);
       })
       .catch((e) => toast.error(t("Save failed: {error}", { error: (e as Error).message })))
       .finally(() => setSavingGlobalProxy(false));
@@ -285,6 +296,10 @@ export default function SystemSettingsPage() {
       .catch((e) => toast.error(t("Search test failed: {error}", { error: (e as Error).message })))
       .finally(() => setTesting(false));
   };
+
+  const unconfiguredProxyStatus = mandatoryProxy
+    ? t("Not configured · outbound traffic is blocked")
+    : t("Not configured · target traffic egresses directly");
 
   // brave-free selected but no key stored and none being entered → tool stays off.
   const braveNeedsKey = webSearch && backend === "brave-free" && !braveKeySet;
@@ -380,7 +395,7 @@ export default function SystemSettingsPage() {
               <RadioTowerIcon className="size-4" />
               {t("Global proxy")}
             </CardTitle>
-            <CardDescription>
+            <ProxyDescription mandatory={mandatoryProxy}>
               {rich(
                 t(
                   "All agents' <b>target traffic</b> egresses through this proxy (hide the source IP / use a jump host). Supports <b>http / https / socks5</b>, optionally with <code>user:pass</code> authentication. Empty = direct connection.",
@@ -398,7 +413,7 @@ export default function SystemSettingsPage() {
                   "<b>Note</b>: with <b>capture off</b>, socks5 relies on each CLI tool honoring <code>ALL_PROXY</code> (curl works; some tools may ignore it). If you mainly use socks5, enable traffic capture — on that path the MITM does the dialing itself, invisible to tools and reliably effective.",
                 ),
               )}
-            </CardDescription>
+            </ProxyDescription>
           </CardHeader>
           <CardContent className="flex flex-col gap-2">
             <Label htmlFor="global-proxy" className="text-sm font-normal text-muted-foreground">
@@ -408,7 +423,7 @@ export default function SystemSettingsPage() {
               <Input
                 id="global-proxy"
                 autoComplete="off"
-                placeholder={t("socks5://user:pass@host:1080 or http://host:port (empty = direct)")}
+                placeholder={proxyPlaceholder(mandatoryProxy)}
                 value={globalProxyInput}
                 disabled={!loaded || savingGlobalProxy}
                 onChange={(e) => setGlobalProxyInput(e.target.value)}
@@ -420,8 +435,9 @@ export default function SystemSettingsPage() {
             <p className="text-muted-foreground text-xs">
               {globalProxyInput.trim()
                 ? t("Configured · all target traffic egresses through this proxy")
-                : t("Not configured · target traffic egresses directly")}
+                : unconfiguredProxyStatus}
             </p>
+            <EgressIPSwitch />
           </CardContent>
         </Card>
 

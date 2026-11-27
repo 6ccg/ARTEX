@@ -1,6 +1,16 @@
 package server
 
-import "github.com/Autumn-27/artex/internal/netroute"
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"github.com/Autumn-27/artex/internal/netroute"
+	"io"
+	"net"
+	"net/http"
+	"strings"
+	"time"
+)
 
 func (m *Manager) initProxyGateway() error {
 	m.network = netroute.FromEnvironment()
@@ -21,4 +31,53 @@ func (m *Manager) proxyUpstream(raw string) string {
 		return ""
 	}
 	return raw
+}
+
+const settingShowEgressIP = "show_egress_ip"
+
+// Use ordinary, unmarked sockets: this must measure the same mandatory route
+// used by tools, not the backend's database/control connection exception.
+func (s *Server) egressIP(w http.ResponseWriter, r *http.Request) {
+	ctx, cancel := context.WithTimeout(r.Context(), 12*time.Second)
+	defer cancel()
+	transport := http.DefaultTransport.(*http.Transport).Clone()
+	transport.Proxy = nil
+	defer transport.CloseIdleConnections()
+	client := &http.Client{Transport: transport, Timeout: 6 * time.Second}
+	ip, err := fetchEgressIP(ctx, client)
+	if err != nil {
+		writeErr(w, http.StatusBadGateway, err.Error())
+		return
+	}
+	w.Header().Set("Cache-Control", "no-store")
+	writeJSON(w, http.StatusOK, map[string]string{"ip": ip})
+}
+
+func fetchEgressIP(ctx context.Context, client *http.Client) (string, error) {
+	for _, address := range []string{"https://api.ipify.org?format=json", "https://ifconfig.me/ip"} {
+		req, err := http.NewRequestWithContext(ctx, http.MethodGet, address, nil)
+		if err != nil {
+			return "", err
+		}
+		resp, err := client.Do(req)
+		if err != nil {
+			continue
+		}
+		body, readErr := io.ReadAll(io.LimitReader(resp.Body, 1024))
+		resp.Body.Close()
+		if readErr != nil || resp.StatusCode != http.StatusOK {
+			continue
+		}
+		ip := strings.TrimSpace(string(body))
+		var result struct {
+			IP string `json:"ip"`
+		}
+		if json.Unmarshal(body, &result) == nil && result.IP != "" {
+			ip = result.IP
+		}
+		if parsed := net.ParseIP(ip); parsed != nil {
+			return parsed.String(), nil
+		}
+	}
+	return "", fmt.Errorf("exit IP unavailable; check the mandatory proxy")
 }
