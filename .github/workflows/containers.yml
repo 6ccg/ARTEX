@@ -14,9 +14,22 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  publish:
+  build:
+    name: build-${{ matrix.arch }}
     if: github.repository == '6ccg/ARTEX'
-    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: amd64
+            platform: linux/amd64
+            runner: ubuntu-latest
+            cache: containers
+          - arch: arm64
+            platform: linux/arm64
+            runner: ubuntu-24.04-arm
+            cache: containers-arm64
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
@@ -33,49 +46,73 @@ jobs:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
-      - name: Publish ARTEX
-        id: app
+      - name: Build ARTEX
         uses: docker/build-push-action@v6
         with:
           context: .
           target: artex
-          platforms: linux/amd64
+          platforms: ${{ matrix.platform }}
           push: true
-          tags: |
-            ${{ steps.image.outputs.name }}:latest
-            ${{ steps.image.outputs.name }}:sha-${{ steps.image.outputs.version }}
+          tags: ${{ steps.image.outputs.name }}:sha-${{ steps.image.outputs.version }}-${{ matrix.arch }}
           labels: |
             org.opencontainers.image.source=https://github.com/${{ github.repository }}
             org.opencontainers.image.revision=${{ github.sha }}
           build-args: ARTEX_VERSION=${{ steps.image.outputs.version }}
-          cache-from: type=gha,scope=containers
-          cache-to: type=gha,scope=containers,mode=max
-      - name: Publish mandatory proxy gateway
-        id: egress
+          cache-from: type=gha,scope=${{ matrix.cache }}
+          cache-to: type=gha,scope=${{ matrix.cache }},mode=max
+      - name: Build mandatory proxy gateway
         uses: docker/build-push-action@v6
         with:
           context: .
           target: egress
-          platforms: linux/amd64
+          platforms: ${{ matrix.platform }}
           push: true
-          tags: |
-            ${{ steps.image.outputs.name }}-egress:latest
-            ${{ steps.image.outputs.name }}-egress:sha-${{ steps.image.outputs.version }}
+          tags: ${{ steps.image.outputs.name }}-egress:sha-${{ steps.image.outputs.version }}-${{ matrix.arch }}
           labels: |
             org.opencontainers.image.source=https://github.com/${{ github.repository }}
             org.opencontainers.image.revision=${{ github.sha }}
           build-args: ARTEX_VERSION=${{ steps.image.outputs.version }}
-      - name: Published images
+      - name: Verify native executable
+        env:
+          IMAGE: ${{ steps.image.outputs.name }}-egress:sha-${{ steps.image.outputs.version }}-${{ matrix.arch }}
+        run: docker run --rm --entrypoint /usr/local/bin/artex "$IMAGE" -h >/dev/null
+
+  publish:
+    name: publish-manifests
+    if: github.repository == '6ccg/ARTEX'
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: docker/setup-buildx-action@v3
+      - name: Image names and version
+        id: image
+        run: |
+          echo "name=ghcr.io/${GITHUB_REPOSITORY,,}" >> "$GITHUB_OUTPUT"
+          echo "version=${GITHUB_SHA:0:8}" >> "$GITHUB_OUTPUT"
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Publish and verify multi-platform images
         env:
           IMAGE: ${{ steps.image.outputs.name }}
           VERSION: ${{ steps.image.outputs.version }}
-          APP_DIGEST: ${{ steps.app.outputs.digest }}
-          EGRESS_DIGEST: ${{ steps.egress.outputs.digest }}
         run: |
+          for image in "$IMAGE" "$IMAGE-egress"; do
+            docker buildx imagetools create \
+              --tag "$image:latest" \
+              --tag "$image:sha-$VERSION" \
+              "$image:sha-$VERSION-amd64" \
+              "$image:sha-$VERSION-arm64"
+            docker buildx imagetools inspect --raw "$image:sha-$VERSION" \
+              | jq -e '([.manifests[].platform | select(.os == "linux") | .architecture] | unique | sort) == ["amd64", "arm64"]'
+          done
           {
-            echo "### Published containers (linux/amd64)"
-            echo "- $IMAGE:sha-$VERSION ($APP_DIGEST)"
-            echo "- $IMAGE-egress:sha-$VERSION ($EGRESS_DIGEST)"
+            echo "### Published containers (linux/amd64, linux/arm64)"
+            echo "- $IMAGE:sha-$VERSION"
+            echo "- $IMAGE-egress:sha-$VERSION"
             echo
             echo 'Update: `docker compose pull artex egress && docker compose up -d --no-build`'
           } >> "$GITHUB_STEP_SUMMARY"

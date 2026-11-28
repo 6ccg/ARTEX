@@ -1,9 +1,11 @@
 # Docker 镜像
 
-本 fork 的 `main` 更新后，GitHub Actions 自动构建并发布两个 Linux amd64 镜像：
+本 fork 的 `main` 更新后，GitHub Actions 自动构建并发布两个同时支持 Linux amd64 和 arm64 的多架构镜像：
 
 - `ghcr.io/6ccg/artex:latest`
 - `ghcr.io/6ccg/artex-egress:latest`
+
+Docker 会自动选择与电脑架构对应的版本，AMD64 和 ARM64 使用相同的镜像名及标签。
 
 Compose 自动加载本仓库的 `docker-compose.override.yml`，使用上述镜像和强制代理网络。
 在项目目录更新、启动：
