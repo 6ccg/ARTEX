@@ -4,23 +4,20 @@ package netroute
 import (
 	"encoding/json"
 	"fmt"
-	"net"
-	"net/netip"
 	"net/url"
 	"strconv"
 	"strings"
 )
 
 const (
-	InterfaceName = "artex-tun"
-	DNSAddress    = "172.30.255.2"
+	ProxyPort  = 17893
+	DNSAddress = "172.30.255.2"
 )
 
-func Config(raw string, localNetworks []string) ([]byte, error) {
+func Config(raw string) ([]byte, error) {
 	dockerDomains := []string{"postgres", "egress", "host.docker.internal", "gateway.docker.internal"}
 	final := "direct"
 	outbounds := []map[string]any{{"type": "direct", "tag": "direct"}}
-	excluded := append([]string{"127.0.0.0/8", "::1/128"}, localNetworks...)
 	if raw != "" {
 		u, err := url.Parse(raw)
 		if err != nil || u.Hostname() == "" {
@@ -75,10 +72,8 @@ func Config(raw string, localNetworks []string) ([]byte, error) {
 		"dns": map[string]any{"servers": []any{doh("remote", final), doh("bootstrap", "direct"), map[string]any{"type": "udp", "tag": "docker", "server": "127.0.0.11", "bind_interface": "lo"}}, "final": "remote", "strategy": "prefer_ipv4",
 			"rules": []any{map[string]any{"domain": dockerDomains, "action": "route", "server": "docker"}}},
 		"inbounds": []any{map[string]any{
-			"type": "tun", "tag": "container", "interface_name": InterfaceName,
-			"address":    []string{"172.30.255.1/30", "fdfe:dcba:9876::1/126"},
-			"auto_route": true, "auto_redirect": false, "strict_route": true,
-			"dns_mode": "disabled", "route_exclude_address": excluded,
+			"type": "tproxy", "tag": "container",
+			"listen": "::", "listen_port": ProxyPort,
 		}},
 		"outbounds": outbounds,
 		"route": map[string]any{"auto_detect_interface": true, "default_domain_resolver": "remote", "final": final,
@@ -93,28 +88,4 @@ func Config(raw string, localNetworks []string) ([]byte, error) {
 		delete(config["route"].(map[string]any), "default_domain_resolver")
 	}
 	return json.MarshalIndent(config, "", "  ")
-}
-
-func localNetworks() ([]string, error) {
-	interfaces, err := net.Interfaces()
-	if err != nil {
-		return nil, err
-	}
-	var networks []string
-	for _, iface := range interfaces {
-		if iface.Name == InterfaceName || iface.Flags&net.FlagLoopback != 0 {
-			continue
-		}
-		addresses, err := iface.Addrs()
-		if err != nil {
-			return nil, err
-		}
-		for _, addr := range addresses {
-			prefix, err := netip.ParsePrefix(addr.String())
-			if err == nil {
-				networks = append(networks, prefix.Masked().String())
-			}
-		}
-	}
-	return networks, nil
 }

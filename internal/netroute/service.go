@@ -13,11 +13,18 @@ import (
 	"time"
 )
 
+const transparentMark = "0x8793"
+
 func installGatewayRoutes() error {
 	for _, family := range []string{"-4", "-6"} {
-		_ = exec.Command("ip", family, "rule", "del", "pref", "8998").Run()
-		if output, err := exec.Command("ip", family, "rule", "add", "pref", "8998", "fwmark", "0x8791", "lookup", "main").CombinedOutput(); err != nil {
-			return fmt.Errorf("configure gateway uplink route: %w: %s", err, output)
+		if output, err := exec.Command("ip", family, "route", "replace", "local", "default", "dev", "lo", "table", "2022").CombinedOutput(); err != nil {
+			return fmt.Errorf("configure transparent local route: %w: %s", err, output)
+		}
+		// Existing identical rules can remain during a process restart. Only
+		// marked, locally intercepted packets use this table.
+		_ = exec.Command("ip", family, "rule", "del", "pref", "8999").Run()
+		if output, err := exec.Command("ip", family, "rule", "add", "pref", "8999", "fwmark", transparentMark, "lookup", "2022").CombinedOutput(); err != nil {
+			return fmt.Errorf("configure transparent local routing: %w: %s", err, output)
 		}
 	}
 	return nil
@@ -29,53 +36,71 @@ func installIngressRoutes() error {
 		return err
 	}
 	for _, iface := range interfaces {
-		addresses, _ := iface.Addrs()
+		addresses, err := iface.Addrs()
+		if err != nil {
+			return err
+		}
 		for _, address := range addresses {
 			if address.String() != "172.30.254.2/24" {
 				continue
 			}
-			for _, family := range []string{"-4", "-6"} {
-				_ = exec.Command("ip", family, "rule", "del", "pref", "8999").Run()
-				if output, err := exec.Command("ip", family, "rule", "add", "pref", "8999", "iif", iface.Name, "lookup", "2022").CombinedOutput(); err != nil {
-					return fmt.Errorf("route app ingress through TUN: %w: %s", err, output)
-				}
-			}
-			return nil
+			// Replace the chain in one transaction. Packets remain blocked by
+			// disabled forwarding until a live transparent socket receives them.
+			rules := fmt.Sprintf(`add chain inet artex_egress ingress { type filter hook prerouting priority mangle; policy accept; }
+flush chain inet artex_egress ingress
+add rule inet artex_egress ingress iifname %q fib daddr type local return
+add rule inet artex_egress ingress iifname %q meta l4proto { tcp, udp } tproxy to :%d meta mark set %s accept
+`, iface.Name, iface.Name, ProxyPort, transparentMark)
+			return applyGatewayRules(rules)
 		}
 	}
 	return fmt.Errorf("isolated app interface is missing")
 }
 
-func installForwardGuard() error {
-	paths := []string{"/proc/sys/net/ipv4/ip_forward", "/proc/sys/net/ipv6/conf/all/forwarding"}
-	for _, path := range paths {
-		if err := os.WriteFile(path, []byte("0\n"), 0o644); err != nil {
-			return err
+func requireForwardingDisabled(readFile func(string) ([]byte, error)) error {
+	for _, path := range []string{"/proc/sys/net/ipv4/ip_forward", "/proc/sys/net/ipv6/conf/all/forwarding"} {
+		value, err := readFile(path)
+		if err != nil {
+			return fmt.Errorf("check disabled forwarding %s: %w", path, err)
+		}
+		if strings.TrimSpace(string(value)) != "0" {
+			return fmt.Errorf("%s must be disabled through Docker sysctls", path)
 		}
 	}
-	_ = exec.Command("nft", "delete", "table", "inet", "artex_egress").Run()
-	rules := `table inet artex_egress {
+	return nil
+}
+
+func installForwardGuard() error {
+	if err := requireForwardingDisabled(os.ReadFile); err != nil {
+		return err
+	}
+	// All changes commit together. Never delete a live guard in a separate
+	// command, and never write to /proc/sys or enable kernel forwarding.
+	return applyGatewayRules(fmt.Sprintf(`add table inet artex_egress
+flush table inet artex_egress
+table inet artex_egress {
   chain forward {
     type filter hook forward priority 0; policy drop;
-    iifname "artex-tun" accept
-    oifname "artex-tun" accept
+  }
+  chain proxy_input {
+    type filter hook input priority 0;
+    meta l4proto { tcp, udp } th dport %d meta mark != %s drop
   }
   chain control_guard {
     type filter hook output priority 0;
     meta mark 0x8791 accept
-    oifname != "artex-tun" tcp dport { 8790, 8787, 5432 } reject with tcp reset
+    ct direction reply accept
+    tcp dport { 8790, 8787, 5432 } reject with tcp reset
   }
 }
-`
+`, ProxyPort, transparentMark))
+}
+
+func applyGatewayRules(rules string) error {
 	cmd := exec.Command("nft", "-f", "-")
 	cmd.Stdin = strings.NewReader(rules)
 	if output, err := cmd.CombinedOutput(); err != nil {
-		return fmt.Errorf("install mandatory proxy forwarding: %w: %s", err, strings.TrimSpace(string(output)))
-	}
-	for _, path := range paths {
-		if err := os.WriteFile(path, []byte("1\n"), 0o644); err != nil {
-			return err
-		}
+		return fmt.Errorf("install mandatory proxy rules: %w: %s", err, strings.TrimSpace(string(output)))
 	}
 	return nil
 }

@@ -7,7 +7,7 @@ import (
 
 func TestMandatoryProxyConfig(t *testing.T) {
 	for _, proxy := range []string{"", "socks5://user:pass@host.docker.internal:24985"} {
-		data, err := Config(proxy, []string{"172.30.254.0/24"})
+		data, err := Config(proxy)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -38,8 +38,33 @@ func TestMandatoryProxyConfig(t *testing.T) {
 
 func TestInvalidProxyRejected(t *testing.T) {
 	for _, raw := range []string{"http://", "direct://host", "socks5://host:0"} {
-		if _, err := Config(raw, nil); err == nil {
+		if _, err := Config(raw); err == nil {
 			t.Fatalf("accepted %q", raw)
 		}
+	}
+}
+
+func TestTransparentProxyNeedsNoForwardingOrTUN(t *testing.T) {
+	data, err := Config("http://proxy.example:8080")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var config struct {
+		Inbounds []struct {
+			Type       string `json:"type"`
+			Listen     string `json:"listen"`
+			ListenPort int    `json:"listen_port"`
+			Network    string `json:"network"`
+		}
+	}
+	if err := json.Unmarshal(data, &config); err != nil {
+		t.Fatal(err)
+	}
+	if len(config.Inbounds) != 1 {
+		t.Fatalf("expected one TCP/UDP transparent listener: %s", data)
+	}
+	inbound := config.Inbounds[0]
+	if inbound.Type != "tproxy" || inbound.Listen != "::" || inbound.ListenPort != ProxyPort || inbound.Network != "" {
+		t.Fatalf("expected a dual-stack TCP/UDP TPROXY listener: %+v", inbound)
 	}
 }

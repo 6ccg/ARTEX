@@ -4,6 +4,11 @@ set -eu
 # Route the isolated app network through the gateway, then remove the ability
 # to change routes or regain network capabilities from every descendant.
 iface=$(ip -4 route show default | awk '{print $5; exit}')
+# Pin the gateway's link-layer identity across container replacements. Do not
+# let a bridge or neighbor-discovery proxy answer for a missing gateway.
+gateway_mac=02:42:ac:1e:fe:02
+ip -4 neigh replace 172.30.254.2 dev "$iface" lladdr "$gateway_mac" nud permanent
+ip -6 neigh replace fd30:254::2 dev "$iface" lladdr "$gateway_mac" nud permanent
 ip route replace table 1000 default via 172.30.254.2 dev "$iface" onlink
 ip -6 route replace table 1000 default via fd30:254::2 dev "$iface" onlink
 for address in $(getent ahostsv4 postgres | awk '{print $1}' | sort -u); do

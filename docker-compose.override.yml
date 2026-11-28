@@ -11,13 +11,15 @@ services:
     build:
       context: .
       target: egress
+    cap_drop:
+      - ALL
     cap_add:
       - NET_ADMIN
     security_opt:
-      - systempaths=unconfined
-    devices:
-      - /dev/net/tun:/dev/net/tun
+      - no-new-privileges:true
     sysctls:
+      # Keep forwarding off before PID 1 starts and throughout proxy reloads.
+      # TPROXY delivers TCP/UDP locally; it never needs a forwarding window.
       net.ipv4.ip_forward: "0"
       net.ipv6.conf.all.forwarding: "0"
     networks:
@@ -26,6 +28,7 @@ services:
       isolated:
         ipv4_address: 172.30.254.2
         ipv6_address: fd30:254::2
+        mac_address: "02:42:ac:1e:fe:02"
     healthcheck:
       test: ["CMD", "/usr/local/bin/artex", "-egress-healthcheck"]
       interval: 5s
