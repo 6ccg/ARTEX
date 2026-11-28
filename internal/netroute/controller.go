@@ -30,9 +30,6 @@ func Open(raw string) (*Controller, error) {
 	if err != nil {
 		return nil, err
 	}
-	if _, err := os.Stat("/dev/net/tun"); err != nil {
-		return nil, fmt.Errorf("transparent proxy requires Docker NET_ADMIN and /dev/net/tun: %w", err)
-	}
 	if err := installForwardGuard(); err != nil {
 		return nil, err
 	}
@@ -60,11 +57,7 @@ func (c *Controller) Apply(raw string) error {
 	if c.cmd != nil && c.raw == raw {
 		return nil
 	}
-	networks, err := localNetworks()
-	if err != nil {
-		return err
-	}
-	config, err := Config(raw, networks)
+	config, err := Config(raw)
 	if err != nil {
 		return err
 	}
