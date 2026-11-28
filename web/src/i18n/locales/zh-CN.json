@@ -2752,5 +2752,12 @@
   "Only for a self-hosted Bot API server or a relay. Changing it requires entering the token again.": "仅用于自托管的 Bot API 服务器或中转。修改后需要重新填写 Token。",
   "The bot uses long polling, so ARTEX opens no inbound port. Messages it sends contain summaries and links, never evidence bodies or credentials.": "机器人使用长轮询，因此 ARTEX 不会开放任何入站端口。它发送的消息只包含摘要和链接，绝不包含证据正文或凭据。",
   "The bot is off. Enter a token and switch it on.": "机器人已关闭。请填写 Token 并将其开启。",
-  "No chat is allowed yet: the bot refuses every chat and replies with its chat ID. Add your chat ID here to start using it.": "尚未允许任何聊天：机器人会拒绝所有聊天，并在回复中告知其聊天 ID。在此添加你的聊天 ID 即可开始使用。"
+  "No chat is allowed yet: the bot refuses every chat and replies with its chat ID. Add your chat ID here to start using it.": "尚未允许任何聊天：机器人会拒绝所有聊天，并在回复中告知其聊天 ID。在此添加你的聊天 ID 即可开始使用。",
+  "Exit IP": "出口 IP",
+  "Exit IP unavailable": "出口 IP 不可用",
+  "Refresh exit IP": "刷新出口 IP",
+  "Show exit IP in the header": "在顶栏显示出口 IP",
+  "Proxy cleared; outbound traffic is blocked": "代理已清除，外网访问已阻断",
+  "Not configured · outbound traffic is blocked": "未配置 · 外网访问已阻断",
+  "All outbound traffic is forced through this proxy. An empty or unavailable proxy blocks outbound traffic; there is no direct fallback.": "所有出站流量强制经过此代理。未配置或代理不可用时，外网访问会被阻断，不会回退直连。"
 }

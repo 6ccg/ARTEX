@@ -2752,5 +2752,12 @@
   "Only for a self-hosted Bot API server or a relay. Changing it requires entering the token again.": "Yalnızca kendi barındırdığınız bir Bot API sunucusu veya aktarıcı için. Değiştirirseniz token'ı yeniden girmeniz gerekir.",
   "The bot uses long polling, so ARTEX opens no inbound port. Messages it sends contain summaries and links, never evidence bodies or credentials.": "Bot uzun yoklama kullanır, bu yüzden ARTEX gelen bağlantılar için port açmaz. Gönderdiği mesajlar yalnızca özet ve bağlantı içerir; asla kanıt gövdesi veya kimlik bilgisi içermez.",
   "The bot is off. Enter a token and switch it on.": "Bot kapalı. Bir token girin ve botu açın.",
-  "No chat is allowed yet: the bot refuses every chat and replies with its chat ID. Add your chat ID here to start using it.": "Henüz hiçbir sohbete izin verilmedi: bot her sohbeti reddeder ve sohbet kimliğini yanıtında bildirir. Kullanmaya başlamak için sohbet kimliğinizi buraya ekleyin."
+  "No chat is allowed yet: the bot refuses every chat and replies with its chat ID. Add your chat ID here to start using it.": "Henüz hiçbir sohbete izin verilmedi: bot her sohbeti reddeder ve sohbet kimliğini yanıtında bildirir. Kullanmaya başlamak için sohbet kimliğinizi buraya ekleyin.",
+  "All outbound traffic is forced through this proxy. An empty or unavailable proxy blocks outbound traffic; there is no direct fallback.": "Tüm dışa giden trafik zorunlu olarak bu proxy üzerinden yönlendirilir. Proxy adresi boşsa veya proxy kullanılamıyorsa dışa giden trafik engellenir; doğrudan bağlantıya geri dönülmez.",
+  "Exit IP": "Çıkış IP adresi",
+  "Exit IP unavailable": "Çıkış IP adresi alınamıyor",
+  "Not configured · outbound traffic is blocked": "Yapılandırılmadı · dışa giden trafik engellendi",
+  "Proxy cleared; outbound traffic is blocked": "Proxy temizlendi; dışa giden trafik engellendi",
+  "Refresh exit IP": "Çıkış IP adresini yenile",
+  "Show exit IP in the header": "Üst çubukta çıkış IP adresini göster"
 }
