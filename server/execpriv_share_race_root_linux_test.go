@@ -3,6 +3,7 @@
 package server
 
 import (
+	"net"
 	"os"
 	"path/filepath"
 	"syscall"
@@ -11,6 +12,80 @@ import (
 
 	"github.com/Autumn-27/artex/agent"
 )
+
+func TestShareWithExecGroupSkipsUnixSocketsAsRoot(t *testing.T) {
+	if os.Geteuid() != 0 {
+		t.Skip("needs root")
+	}
+	// Keep the path short enough for AF_UNIX on Linux.
+	run, err := os.MkdirTemp("", "artex-share-socket-")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.RemoveAll(run) })
+	nested := filepath.Join(run, "nested")
+	if err := os.Mkdir(nested, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	regular := filepath.Join(nested, "ordinary")
+	if err := os.WriteFile(regular, []byte("fixture"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	live := filepath.Join(run, "live.sock")
+	r := mustListenForExecShare(t, live)
+	t.Cleanup(func() { _ = r.Close() })
+	stale := filepath.Join(nested, "stale.sock")
+	s := mustListenForExecShare(t, stale)
+	s.SetUnlinkOnClose(false)
+	if err := s.Close(); err != nil {
+		t.Fatal(err)
+	}
+	before := make(map[string]os.FileInfo)
+	for _, path := range []string{live, stale} {
+		if err := os.Chmod(path, 0o600); err != nil {
+			t.Fatal(err)
+		}
+		before[path], err = os.Lstat(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	if err := shareWithExecGroup(stale, DefaultExecGID); err != nil {
+		t.Fatalf("sharing a direct socket entry: %v", err)
+	}
+	if err := shareWithExecGroup(run, DefaultExecGID); err != nil {
+		t.Fatalf("sharing a directory containing sockets: %v", err)
+	}
+	for path, original := range before {
+		got, err := os.Lstat(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !os.SameFile(got, original) || got.Mode() != original.Mode() ||
+			got.Sys().(*syscall.Stat_t).Gid != original.Sys().(*syscall.Stat_t).Gid {
+			t.Fatalf("socket metadata changed: %s", filepath.Base(path))
+		}
+	}
+	got, err := os.Stat(regular)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Mode().Perm() != 0o660 || got.Sys().(*syscall.Stat_t).Gid != DefaultExecGID {
+		t.Fatalf("regular file was not shared with the executor: mode %04o, gid %d",
+			got.Mode().Perm(), got.Sys().(*syscall.Stat_t).Gid)
+	}
+}
+
+func mustListenForExecShare(t *testing.T, path string) *net.UnixListener {
+	t.Helper()
+	l, err := net.ListenUnix("unix", &net.UnixAddr{Name: path, Net: "unix"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return l
+}
 
 // An executor can write in a shared run directory while a restore walks it.
 // Replacing a regular entry with a symlink must never change a file outside it.
