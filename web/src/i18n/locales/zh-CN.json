@@ -2792,5 +2792,12 @@
   "The shared browser starts when an agent first uses a browser tool. Start it now to sign in to the target before a task runs.": "共享浏览器会在智能体首次使用浏览器工具时启动。现在启动它，可在任务运行前先登录目标。",
   "Start browser": "启动浏览器",
   "Click and type in the view. Agent browser tools are paused until you press Hand back.": "在视图中点击和输入。在您点击“交还”之前，智能体的浏览器工具会暂停。",
-  "Clicking or typing in the view takes control from the agent.": "在视图中点击或输入会从智能体手中接管控制。"
+  "Clicking or typing in the view takes control from the agent.": "在视图中点击或输入会从智能体手中接管控制。",
+  "Exit IP": "出口 IP",
+  "Exit IP unavailable": "出口 IP 不可用",
+  "Refresh exit IP": "刷新出口 IP",
+  "Show exit IP in the header": "在顶栏显示出口 IP",
+  "Proxy cleared; outbound traffic is blocked": "代理已清除，外网访问已阻断",
+  "Not configured · outbound traffic is blocked": "未配置 · 外网访问已阻断",
+  "All outbound traffic is forced through this proxy. An empty or unavailable proxy blocks outbound traffic; there is no direct fallback.": "所有出站流量强制经过此代理。未配置或代理不可用时，外网访问会被阻断，不会回退直连。"
 }

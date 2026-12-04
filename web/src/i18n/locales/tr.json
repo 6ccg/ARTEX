@@ -2792,5 +2792,12 @@
   "The shared browser starts when an agent first uses a browser tool. Start it now to sign in to the target before a task runs.": "Paylaşılan tarayıcı, bir ajan ilk kez bir tarayıcı aracı kullandığında başlar. Bir görev çalışmadan önce hedefte oturum açmak için şimdi başlatın.",
   "Start browser": "Tarayıcıyı başlat",
   "Click and type in the view. Agent browser tools are paused until you press Hand back.": "Görünümde tıklayın ve yazın. Geri ver'e basana kadar ajanın tarayıcı araçları duraklatılır.",
-  "Clicking or typing in the view takes control from the agent.": "Görünümde tıklamak veya yazmak kontrolü ajandan alır."
+  "Clicking or typing in the view takes control from the agent.": "Görünümde tıklamak veya yazmak kontrolü ajandan alır.",
+  "All outbound traffic is forced through this proxy. An empty or unavailable proxy blocks outbound traffic; there is no direct fallback.": "Tüm dışa giden trafik zorunlu olarak bu proxy üzerinden yönlendirilir. Proxy adresi boşsa veya proxy kullanılamıyorsa dışa giden trafik engellenir; doğrudan bağlantıya geri dönülmez.",
+  "Exit IP": "Çıkış IP adresi",
+  "Exit IP unavailable": "Çıkış IP adresi alınamıyor",
+  "Not configured · outbound traffic is blocked": "Yapılandırılmadı · dışa giden trafik engellendi",
+  "Proxy cleared; outbound traffic is blocked": "Proxy temizlendi; dışa giden trafik engellendi",
+  "Refresh exit IP": "Çıkış IP adresini yenile",
+  "Show exit IP in the header": "Üst çubukta çıkış IP adresini göster"
 }

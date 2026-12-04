@@ -2792,5 +2792,12 @@
   "Approval requests of a chat's selected task are sent there with Allow and Block buttons. Each button works once, only in that chat, and expires after 30 minutes.": "Yêu cầu phê duyệt của tác vụ đã chọn trong trò chuyện được gửi tới đó với các nút Cho phép và Chặn. Mỗi nút chỉ dùng một lần, chỉ trong trò chuyện đó, và hết hạn sau 30 phút.",
   "Send text excerpts": "Gửi trích đoạn văn bản",
   "Off: answers of the main agent are announced with a link, and unnamed tasks are listed as (unnamed). On: the bot also sends filtered excerpts of what agents and operators wrote. The filter masks common credential shapes but cannot catch every one.": "Tắt: câu trả lời của main agent được thông báo bằng một liên kết, và các tác vụ không có tên được liệt kê là (unnamed). Bật: bot cũng gửi các trích đoạn đã lọc về những gì agent và người vận hành đã viết. Bộ lọc che các dạng thông tin xác thực phổ biến nhưng không thể phát hiện mọi dạng.",
-  "One per line. Needed only for groups: these users can give the bot commands in every allowed group. Every member of an allowed group still sees what the bot sends there. A member who is refused gets their user ID in the refusal.": "Mỗi dòng một mục. Chỉ cần cho nhóm: những người dùng này có thể ra lệnh cho bot trong mọi nhóm được phép. Mọi thành viên của nhóm được phép vẫn thấy những gì bot gửi ở đó. Thành viên bị từ chối nhận ID người dùng của mình trong tin từ chối."
+  "One per line. Needed only for groups: these users can give the bot commands in every allowed group. Every member of an allowed group still sees what the bot sends there. A member who is refused gets their user ID in the refusal.": "Mỗi dòng một mục. Chỉ cần cho nhóm: những người dùng này có thể ra lệnh cho bot trong mọi nhóm được phép. Mọi thành viên của nhóm được phép vẫn thấy những gì bot gửi ở đó. Thành viên bị từ chối nhận ID người dùng của mình trong tin từ chối.",
+  "All outbound traffic is forced through this proxy. An empty or unavailable proxy blocks outbound traffic; there is no direct fallback.": "Toàn bộ lưu lượng đi ra bắt buộc đi qua proxy này. Nếu proxy chưa được cấu hình hoặc không khả dụng, lưu lượng đi ra sẽ bị chặn; không tự chuyển sang kết nối trực tiếp.",
+  "Exit IP": "IP đầu ra",
+  "Exit IP unavailable": "Không lấy được IP đầu ra",
+  "Not configured · outbound traffic is blocked": "Chưa cấu hình · lưu lượng đi ra bị chặn",
+  "Proxy cleared; outbound traffic is blocked": "Đã xóa proxy; lưu lượng đi ra bị chặn",
+  "Refresh exit IP": "Làm mới IP đầu ra",
+  "Show exit IP in the header": "Hiển thị IP đầu ra trên thanh tiêu đề"
 }
