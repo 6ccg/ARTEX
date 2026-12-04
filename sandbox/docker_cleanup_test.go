@@ -17,6 +17,7 @@ import (
 type fakeDocker struct {
 	mu          sync.Mutex
 	calls       []string
+	creates     map[string]int
 	execStatus  int            // POST /containers/{id}/exec, 0 means 200
 	deleteCode  map[string]int // container name -> status, 0 means 204
 	networkCode int            // 0 means 204
@@ -39,6 +40,22 @@ func (f *fakeDocker) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusOK)
 	case r.Method == http.MethodGet && strings.HasPrefix(p, "/exec/"):
 		_ = json.NewEncoder(w).Encode(map[string]int{"ExitCode": 0})
+	case r.Method == http.MethodPost && p == "/containers/create":
+		name := r.URL.Query().Get("name")
+		f.mu.Lock()
+		if f.creates == nil {
+			f.creates = map[string]int{}
+		}
+		f.creates[name]++
+		n := f.creates[name]
+		f.mu.Unlock()
+		if n > 1 {
+			w.WriteHeader(http.StatusConflict)
+			return
+		}
+		_ = json.NewEncoder(w).Encode(map[string]string{"Id": name})
+	case r.Method == http.MethodPost && (strings.HasPrefix(p, "/networks/") || strings.HasSuffix(p, "/start")):
+		w.WriteHeader(http.StatusNoContent)
 	case r.Method == http.MethodDelete && strings.HasPrefix(p, "/containers/"):
 		name := strings.TrimPrefix(p, "/containers/")
 		if code := f.deleteCode[name]; code >= 300 {
@@ -210,7 +227,7 @@ func TestDeleteUnpublishesOnlyAfterFullSuccess(t *testing.T) {
 	if _, ok := b.tasks["t1"]; ok {
 		t.Fatal("Delete left the task in the map after full success")
 	}
-	if !f.seen("DELETE /containers/proxy-1") || !f.seen("DELETE /networks/artex-task-t1") {
+	if !f.seen("DELETE /containers/worker-1") || !f.seen("DELETE /containers/proxy-1") || !f.seen("DELETE /networks/artex-task-t1") {
 		t.Fatalf("Delete skipped resources: %v", f.calls)
 	}
 }
@@ -246,5 +263,33 @@ func TestDeleteTreatsAbsentResourcesAsSuccess(t *testing.T) {
 	}
 	if _, ok := b.tasks["t1"]; ok {
 		t.Fatal("Delete left the task in the map after proving every resource absent")
+	}
+}
+
+func TestConcurrentEnsureTask(t *testing.T) {
+	f := &fakeDocker{}
+	b := newFakeDockerBackend(t, f)
+	b.cfg.WorkspaceRoot = t.TempDir()
+	b.cfg.AuditRoot = t.TempDir()
+
+	start := make(chan struct{})
+	errs := make(chan error, 2)
+	for range 2 {
+		go func() {
+			<-start
+			_, err := b.ensureTask(context.Background(), "t1", nil, nil)
+			errs <- err
+		}()
+	}
+	close(start)
+	for range 2 {
+		if err := <-errs; err != nil {
+			t.Fatalf("ensureTask: %v", err)
+		}
+	}
+	for _, name := range []string{"artex-egress-t1", "artex-worker-t1"} {
+		if f.creates[name] != 1 {
+			t.Fatalf("created %s %d times, want 1", name, f.creates[name])
+		}
 	}
 }

@@ -117,7 +117,7 @@ jobs:
 
         run: >-
           go test -race -p 1 ./agent ./archivestore ./cmd/artex ./config ./db ./evidence ./guard
-          ./intercept ./llmpool ./llmrec ./mcphttp ./notify ./server ./sidequestion
+          ./intercept ./llmpool ./llmrec ./mcphttp ./notify ./sandbox ./server ./sidequestion
           ./traffic ./traffic/rewrite
 
   # The go job above tests the version go.mod pins. A newer Go can break the

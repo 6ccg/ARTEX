@@ -40,8 +40,8 @@ type taskContainers struct {
 	proxyID   string
 	netName   string
 	scopeHash string
-	// cleanupMu serializes Kill and Delete for this task. A pause racing a
-	// delete must not interleave two cleanup sequences over the same IDs.
+	// cleanupMu serializes setup, Kill and Delete for this task so concurrent
+	// commands cannot create or remove the same container pair simultaneously.
 	cleanupMu sync.Mutex
 }
 
@@ -439,16 +439,32 @@ func scopeFingerprint(domains, cidrs []string) string {
 }
 
 func (b *DockerBackend) ensureTask(ctx context.Context, taskID string, scopeDomains, scopeCIDRs []string) (*taskContainers, error) {
+	netName := b.cfg.TaskNetPrefix + taskID
 	b.mu.Lock()
 	tc := b.tasks[taskID]
+	if tc == nil {
+		tc = &taskContainers{taskID: taskID, netName: netName}
+		b.tasks[taskID] = tc
+	}
 	b.mu.Unlock()
 
-	netName := b.cfg.TaskNetPrefix + taskID
+	tc.cleanupMu.Lock()
+	defer tc.cleanupMu.Unlock()
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	b.mu.Lock()
+	current := b.tasks[taskID] == tc
+	b.mu.Unlock()
+	if !current {
+		return nil, fmt.Errorf("%w: task %s was deleted", ErrNotFound, taskID)
+	}
+
 	proxyName := "artex-egress-" + taskID
 	workerName := "artex-worker-" + taskID
 	sh := scopeFingerprint(scopeDomains, scopeCIDRs)
 
-	if tc != nil && tc.scopeHash == sh {
+	if tc.scopeHash == sh {
 		proxyOK := tc.proxyID != "" && b.startContainer(ctx, tc.proxyID) == nil
 		if !proxyOK && tc.proxyID != "" {
 			b.removeContainer(ctx, tc.proxyID)
@@ -488,7 +504,7 @@ func (b *DockerBackend) ensureTask(ctx context.Context, taskID string, scopeDoma
 	}
 
 	// Recreate proxy if missing or scope changed.
-	if tc == nil || tc.proxyID == "" || tc.scopeHash != sh {
+	if tc.proxyID == "" || tc.scopeHash != sh {
 		b.removeContainer(ctx, proxyName)
 		proxySpec := map[string]any{
 			"Image": b.cfg.ProxyImage,
@@ -529,9 +545,6 @@ func (b *DockerBackend) ensureTask(ctx context.Context, taskID string, scopeDoma
 		if err := b.startContainer(ctx, pid); err != nil {
 			b.removeContainer(ctx, pid)
 			return nil, err
-		}
-		if tc == nil {
-			tc = &taskContainers{taskID: taskID, netName: netName}
 		}
 		tc.proxyID = pid
 		tc.scopeHash = sh
@@ -592,9 +605,6 @@ func (b *DockerBackend) ensureTask(ctx context.Context, taskID string, scopeDoma
 		tc.workerID = wid
 	}
 
-	b.mu.Lock()
-	b.tasks[taskID] = tc
-	b.mu.Unlock()
 	return tc, nil
 }
 
@@ -605,6 +615,12 @@ func (b *DockerBackend) Exec(ctx context.Context, taskID string, req ExecRequest
 	tc, err := b.ensureTask(ctx, taskID, req.ScopeDomains, req.ScopeCIDRs)
 	if err != nil {
 		return ExecResponse{}, err
+	}
+	tc.cleanupMu.Lock()
+	workerID := tc.workerID
+	tc.cleanupMu.Unlock()
+	if workerID == "" {
+		return ExecResponse{}, fmt.Errorf("%w: task %s worker was stopped", ErrNotFound, taskID)
 	}
 
 	// Wrap argv with artex-exec-wrap so every exec gets its own process group,
@@ -624,7 +640,7 @@ func (b *DockerBackend) Exec(ctx context.Context, taskID string, req ExecRequest
 	}
 	sort.Strings(envList)
 
-	createResp, err := b.dockerDo(ctx, http.MethodPost, "/containers/"+url.PathEscape(tc.workerID)+"/exec", map[string]any{
+	createResp, err := b.dockerDo(ctx, http.MethodPost, "/containers/"+url.PathEscape(workerID)+"/exec", map[string]any{
 		"AttachStdout": true,
 		"AttachStderr": true,
 		"Tty":          false,
@@ -713,8 +729,8 @@ func (b *DockerBackend) Kill(ctx context.Context, taskID string) error {
 }
 
 // killCaptured runs the kill sequence for the worker recorded in tc. It must be
-// called with tc.cleanupMu held. tc.workerID is mutated under b.mu so a
-// concurrent ensureTask cannot resurrect a half-removed container.
+// called with tc.cleanupMu held so a concurrent ensureTask cannot resurrect a
+// half-removed container.
 func (b *DockerBackend) killCaptured(ctx context.Context, tc *taskContainers) error {
 	workerID := tc.workerID
 	if workerID == "" {
@@ -831,6 +847,10 @@ func (b *DockerBackend) Delete(ctx context.Context, taskID string) error {
 	if err := b.killCaptured(cctx, tc); err != nil {
 		return fmt.Errorf("delete task %s: %w", taskID, err)
 	}
+	if err := b.removeContainer(cctx, tc.workerID); err != nil {
+		return fmt.Errorf("delete task %s: %w", taskID, err)
+	}
+	b.clearWorkerID(tc, tc.workerID)
 
 	var errs []error
 	if err := b.removeContainer(cctx, tc.proxyID); err != nil {
