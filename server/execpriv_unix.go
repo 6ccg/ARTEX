@@ -567,22 +567,42 @@ func shareRestoredTaskDir(p ExecPrivilege, taskDir string) error {
 	return shareTaskDir(taskDir, int(p.GID))
 }
 
+// openExecShareEntry returns (nil, nil) when the entry is a Unix socket, which
+// cannot be opened with O_RDONLY (ENXIO on Linux, EOPNOTSUPP on BSD/macOS).
+func openExecShareEntry(dirfd int, name string) (*os.File, error) {
+	fd, err := unix.Openat(dirfd, name, unix.O_RDONLY|unix.O_NONBLOCK|unix.O_NOFOLLOW|unix.O_CLOEXEC, 0)
+	if err == nil {
+		return os.NewFile(uintptr(fd), name), nil
+	}
+	if errors.Is(err, syscall.ENXIO) || errors.Is(err, syscall.EOPNOTSUPP) {
+		var st unix.Stat_t
+		if unix.Fstatat(dirfd, name, &st, unix.AT_SYMLINK_NOFOLLOW) == nil && st.Mode&unix.S_IFMT == unix.S_IFSOCK {
+			return nil, nil
+		}
+	}
+	return nil, err
+}
+
 // shareWithExecGroup gives the executor group the tree under root: the group owns
 // each entry and gets read/write (and traverse on directories), and directories set
-// the setgid bit so anything created below them keeps the group. The executor can
+// the setgid bit so anything created below them keeps the group. Unix sockets are
+// left in place with their original ownership and mode. The executor can
 // change entries in a run directory concurrently, so each entry is opened relative
 // to its already-open parent without following a symlink. Ownership and mode changes
 // use the descriptor: replacing a name after the open cannot redirect them to a
 // root-only key outside the run directory.
 func shareWithExecGroup(root string, gid int) error {
-	f, err := os.OpenFile(root, os.O_RDONLY|unix.O_NONBLOCK|unix.O_NOFOLLOW, 0)
+	f, err := openExecShareEntry(unix.AT_FDCWD, root)
 	if errors.Is(err, syscall.ELOOP) {
 		// Older task directories can contain symlinks. Like WalkDir, leave the
 		// target alone; only the link itself receives the executor group.
 		return os.Lchown(root, -1, gid)
 	}
 	if err != nil {
-		return err
+		return &os.PathError{Op: "open", Path: root, Err: err}
+	}
+	if f == nil {
+		return nil
 	}
 	defer f.Close()
 	return shareOpenedExecEntry(f, gid)
@@ -618,7 +638,7 @@ func shareOpenedExecEntry(f *os.File, gid int) error {
 	}
 	for _, entry := range entries {
 		name := entry.Name() // one component, relative to the open directory
-		fd, err := unix.Openat(int(f.Fd()), name, unix.O_RDONLY|unix.O_NONBLOCK|unix.O_NOFOLLOW|unix.O_CLOEXEC, 0)
+		child, err := openExecShareEntry(int(f.Fd()), name)
 		if errors.Is(err, syscall.ELOOP) {
 			if err := unix.Fchownat(int(f.Fd()), name, -1, gid, unix.AT_SYMLINK_NOFOLLOW); err != nil {
 				return fmt.Errorf("%s: %w", name, err)
@@ -628,7 +648,9 @@ func shareOpenedExecEntry(f *os.File, gid int) error {
 		if err != nil {
 			return fmt.Errorf("%s: %w", name, err)
 		}
-		child := os.NewFile(uintptr(fd), name)
+		if child == nil {
+			continue
+		}
 		childErr := shareOpenedExecEntry(child, gid)
 		closeErr := child.Close()
 		if childErr != nil {
