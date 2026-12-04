@@ -24,6 +24,7 @@ import (
 	"github.com/Autumn-27/artex/enrich"
 	"github.com/Autumn-27/artex/guard"
 	"github.com/Autumn-27/artex/intercept"
+	"github.com/Autumn-27/artex/internal/netroute"
 	"github.com/Autumn-27/artex/traffic"
 	"github.com/Autumn-27/artex/traffic/rewrite"
 	actool "github.com/Autumn-27/norma/tool"
@@ -305,6 +306,7 @@ type Manager struct {
 	// capture is on it becomes the MITM's upstream; when capture is off it is
 	// injected into agent bash env / WebFetch directly. See ProxyAddr.
 	globalProxy string
+	network     *netroute.Client
 }
 
 // Settings keys the UI toggles at runtime.
@@ -565,8 +567,12 @@ func NewManager(dir, proxyAddr string) (*Manager, error) {
 	if v, ok, _ := pg.GetSetting(settingGlobalProxy); ok {
 		m.globalProxy = strings.TrimSpace(v)
 	}
+	if err := m.initProxyGateway(); err != nil {
+		m.Close()
+		return nil, err
+	}
 	if m.traffic != nil {
-		if err := m.traffic.SetUpstreamProxy(m.globalProxy); err != nil {
+		if err := m.traffic.SetUpstreamProxy(m.proxyUpstream(m.globalProxy)); err != nil {
 			// Neither the stored value nor err (which quotes it) is logged: both
 			// can carry the proxy credentials.
 			log.Printf("[proxy] global proxy %q invalid, ignored; set it again in Settings (shown without credentials, empty when it cannot be parsed)", proxyWithoutCredentials(m.globalProxy))
@@ -913,7 +919,7 @@ func (m *Manager) ProxyAddr() string {
 	}
 	m.mu.RLock()
 	defer m.mu.RUnlock()
-	return m.globalProxy
+	return m.proxyUpstream(m.globalProxy)
 }
 
 // toolUsesProxy reports whether a custom tool's own configuration sends its
@@ -976,14 +982,18 @@ func (m *Manager) SetGlobalProxy(raw string) error {
 			return err
 		}
 	}
+	if err := m.applyProxyGateway(raw); err != nil {
+		return err
+	}
 	if err := m.pg.SetSetting(settingGlobalProxy, raw); err != nil {
+		_ = m.applyProxyGateway(m.GlobalProxy())
 		return err
 	}
 	m.mu.Lock()
 	m.globalProxy = raw
 	m.mu.Unlock()
 	if m.traffic != nil {
-		if err := m.traffic.SetUpstreamProxy(raw); err != nil {
+		if err := m.traffic.SetUpstreamProxy(m.proxyUpstream(raw)); err != nil {
 			return err
 		}
 	}

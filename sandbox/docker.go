@@ -365,9 +365,9 @@ func (b *DockerBackend) resolveHostWorkspaceRoot(ctx context.Context) string {
 				if json.NewDecoder(resp.Body).Decode(&info) == nil {
 					cleanWS := filepath.Clean(b.cfg.WorkspaceRoot)
 					for _, m := range info.Mounts {
-						if filepath.Clean(m.Destination) == cleanWS && m.Source != "" {
-							b.cfg.HostWorkspaceRoot = m.Source
-							return m.Source
+						relative, err := filepath.Rel(filepath.Clean(m.Destination), cleanWS)
+						if err == nil && m.Source != "" && relative != ".." && !strings.HasPrefix(relative, ".."+string(filepath.Separator)) {
+							return filepath.Join(m.Source, relative)
 						}
 					}
 				}
@@ -399,9 +399,9 @@ func (b *DockerBackend) resolveHostAuditRoot(ctx context.Context) string {
 				if json.NewDecoder(resp.Body).Decode(&info) == nil {
 					cleanAudit := filepath.Clean(b.cfg.AuditRoot)
 					for _, m := range info.Mounts {
-						if filepath.Clean(m.Destination) == cleanAudit && m.Source != "" {
-							b.cfg.HostAuditRoot = m.Source
-							return m.Source
+						relative, err := filepath.Rel(filepath.Clean(m.Destination), cleanAudit)
+						if err == nil && m.Source != "" && relative != ".." && !strings.HasPrefix(relative, ".."+string(filepath.Separator)) {
+							return filepath.Join(m.Source, relative)
 						}
 					}
 				}
@@ -495,6 +495,7 @@ func (b *DockerBackend) ensureTask(ctx context.Context, taskID string, scopeDoma
 			"User":  fmt.Sprintf("%d:%d", WorkerUID, WorkerGID),
 			"Env": []string{
 				"ARTEX_TASK_ID=" + taskID,
+				"ARTEX_EGRESS_URL=" + os.Getenv("ARTEX_EGRESS_URL"),
 				"ARTEX_SCOPE_DOMAINS=" + strings.Join(scopeDomains, ","),
 				"ARTEX_SCOPE_CIDRS=" + strings.Join(scopeCIDRs, ","),
 				fmt.Sprintf("ARTEX_PROXY_PORT=%d", DefaultProxyPort),

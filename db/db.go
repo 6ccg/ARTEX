@@ -147,7 +147,7 @@ func ensureDatabase(dsn string) error {
 	// connect to the postgres maintenance database instead
 	adminDSN := *u
 	adminDSN.Path = "/postgres"
-	admin, err := sql.Open("pgx", adminDSN.String())
+	admin, err := openSQL(adminDSN.String())
 	if err != nil {
 		return nil // best-effort; let Open surface the real error
 	}
@@ -185,7 +185,7 @@ func openWithMigrations(dsn string, migrations fs.FS) (*DB, error) {
 	if err := ensureDatabase(dsn); err != nil {
 		return nil, err
 	}
-	sqlDB, err := sql.Open("pgx", dsn)
+	sqlDB, err := openSQL(dsn)
 	if err != nil {
 		return nil, err
 	}

@@ -1,0 +1,108 @@
+services:
+  postgres:
+    networks:
+      default:
+      isolated:
+        ipv4_address: 172.30.254.3
+        ipv6_address: fd30:254::3
+
+  egress:
+    image: ghcr.io/6ccg/artex-egress:${ARTEX_TAG:-latest}
+    build:
+      context: .
+      target: egress
+    cap_drop:
+      - ALL
+    cap_add:
+      - NET_ADMIN
+    security_opt:
+      - no-new-privileges:true
+    sysctls:
+      # Keep forwarding off before PID 1 starts and throughout proxy reloads.
+      # TPROXY delivers TCP/UDP locally; it never needs a forwarding window.
+      net.ipv4.ip_forward: "0"
+      net.ipv6.conf.all.forwarding: "0"
+    networks:
+      default:
+        gw_priority: 1
+      isolated:
+        ipv4_address: 172.30.254.2
+        ipv6_address: fd30:254::2
+        mac_address: "02:42:ac:1e:fe:02"
+    healthcheck:
+      test: ["CMD", "/usr/local/bin/artex", "-egress-healthcheck"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+    restart: unless-stopped
+
+  artex:
+    image: ${ARTEX_IMAGE:-ghcr.io/6ccg/artex}:${ARTEX_TAG:-latest}
+    depends_on:
+      egress:
+        condition: service_healthy
+    environment:
+      ARTEX_EGRESS_URL: http://172.30.254.2:8790
+      ARTEX_PG_HOST: 172.30.254.3
+    # Linux permissions are needed by the upstream executor on Windows Docker.
+    volumes: !override
+      - data:/app/data
+      - keys:/app/keys
+      - skills:/app/skills
+    cap_drop:
+      - ALL
+    cap_add:
+      - NET_ADMIN
+      - SETPCAP
+      - SETUID
+      - SETGID
+      - CHOWN
+      - DAC_OVERRIDE
+      - FOWNER
+      - FSETID
+      - KILL
+      - NET_RAW
+    sysctls:
+      net.ipv4.conf.all.route_localnet: "1"
+    dns:
+      - 172.30.255.2
+    networks: !override
+      runner-net:
+      isolated:
+        ipv4_address: 172.30.254.4
+        ipv6_address: fd30:254::4
+
+  artex-runner:
+    image: ghcr.io/6ccg/artex:runner-${ARTEX_TAG:-latest}
+    environment:
+      ARTEX_EGRESS_URL: http://172.30.254.2:8790
+      ARTEX_EGRESS_NET: ${COMPOSE_PROJECT_NAME}_isolated
+      ARTEX_WORKER_IMAGE: ghcr.io/6ccg/artex:worker-${ARTEX_TAG:-latest}
+      ARTEX_EGRESS_PROXY_IMAGE: ghcr.io/6ccg/artex:egress-proxy-${ARTEX_TAG:-latest}
+      ARTEX_HOST_WORKSPACE_ROOT: /app/data/tasks
+      ARTEX_HOST_AUDIT_ROOT: /app/data/egress-audit
+    volumes: !override
+      - /var/run/docker.sock:/var/run/docker.sock
+      - data:/app/data
+
+  artex-worker:
+    image: ghcr.io/6ccg/artex:worker-${ARTEX_TAG:-latest}
+
+  artex-egress-proxy:
+    image: ghcr.io/6ccg/artex:egress-proxy-${ARTEX_TAG:-latest}
+
+networks:
+  egress-net: !reset null
+  isolated:
+    driver_opts:
+      com.docker.network.bridge.enable_ip_masquerade: "false"
+    enable_ipv6: true
+    ipam:
+      config:
+        - subnet: 172.30.254.0/24
+        - subnet: fd30:254::/64
+
+volumes:
+  data:
+  keys:
+  skills:

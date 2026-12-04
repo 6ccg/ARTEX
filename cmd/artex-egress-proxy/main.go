@@ -10,6 +10,7 @@ import (
 	"strings"
 	"syscall"
 
+	"github.com/Autumn-27/artex/internal/netroute"
 	"github.com/Autumn-27/artex/sandbox"
 )
 
@@ -39,6 +40,10 @@ func main() {
 	policy, err := sandbox.NewEgressPolicy(taskID, domains, cidrs, logger)
 	if err != nil {
 		log.Fatalf("[egress-proxy] invalid scope policy: %v", err)
+	}
+	if os.Getenv("ARTEX_EGRESS_URL") != "" {
+		policy.Dialer = netroute.SandboxDialContext
+		policy.Resolver = netroute.SandboxLookupIP
 	}
 	proxy := sandbox.NewEgressProxy(policy)
 

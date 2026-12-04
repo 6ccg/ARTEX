@@ -127,6 +127,9 @@ func run() int {
 		rotateNewSecretFile = flag.String("rotate-new-secret-file", "", "path to staged new secret.key (used with -rotate-secrets)")
 	)
 	flag.Parse()
+	if handled, code := runProxyGateway(); handled {
+		return code
+	}
 
 	if *rotateSecrets {
 		return runRotateSecrets(*rotateOldSecretFile, *rotateNewSecretFile)

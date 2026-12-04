@@ -10,6 +10,8 @@ import (
 	"net/url"
 	"strings"
 	"time"
+
+	"github.com/Autumn-27/artex/internal/netroute"
 )
 
 // Client is the panel-side HTTP client for artex-runner.
@@ -24,6 +26,7 @@ type Client struct {
 func NewClient(baseURL, token string) *Client {
 	tr := &http.Transport{
 		Proxy:                 nil,
+		DialContext:           netroute.BackendDialContext,
 		MaxIdleConns:          16,
 		IdleConnTimeout:       60 * time.Second,
 		ResponseHeaderTimeout: 0, // exec calls can run up to MaxTimeoutMS
